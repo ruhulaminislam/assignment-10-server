@@ -1,11 +1,11 @@
 import { Router } from 'express';
-import { ItemRoutes } from '../modules/item/item.route.js';
+import { TestRoutes } from '../modules/test/test.routes.js';
 
 const router = Router();
 const moduleRoutes = [
   {
-    path: '/items',
-    route: ItemRoutes,
+    path: '/test',
+    route: TestRoutes,
   },
 ];
 moduleRoutes.forEach((route) => {
