@@ -75,12 +75,16 @@ export interface ListingCreatePayload {
 export interface PublicListingCategory {
   _id: string;
   name: string;
+  description?: string;
+  image?: string;
 }
 
 export interface PublicListingSeller {
   _id: string;
   name: string;
   profileImage: string | null;
+  businessName?: string | null;
+  businessDescription?: string | null;
 }
 
 export interface PublicListing {

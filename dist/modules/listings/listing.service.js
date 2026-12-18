@@ -57,7 +57,12 @@ const toPublicListing = (doc) => ({
     images: doc.images,
     price: doc.price,
     category: doc.category
-        ? { _id: doc.category._id.toString(), name: doc.category.name }
+        ? {
+            _id: doc.category._id.toString(),
+            name: doc.category.name,
+            description: doc.category.description || undefined,
+            image: doc.category.image || undefined,
+        }
         : null,
     condition: doc.condition,
     location: doc.location,
@@ -66,6 +71,8 @@ const toPublicListing = (doc) => ({
             _id: doc.seller._id.toString(),
             name: doc.seller.name,
             profileImage: doc.seller.profileImage ?? null,
+            businessName: doc.seller.businessName || null,
+            businessDescription: doc.seller.businessDescription || null,
         }
         : null,
     status: doc.status,
@@ -174,7 +181,29 @@ const createListing = async (payload, sellerId) => {
         throw error;
     }
 };
+const getListingById = async (listingId) => {
+    if (!mongoose.Types.ObjectId.isValid(listingId)) {
+        throw new AppError(400, 'Invalid listing ID');
+    }
+    const objectId = new mongoose.Types.ObjectId(listingId);
+    // Increment views counter
+    await Listing.updateOne({ _id: objectId }, { $inc: { views: 1 } });
+    // Fetch listing with joined category and seller data
+    const [listing] = await Listing.aggregate([
+        { $match: { _id: objectId } },
+        ...JOIN_STAGES,
+    ]);
+    if (!listing) {
+        throw new AppError(404, 'Listing not found');
+    }
+    // Check if listing is publicly visible (approved or active status)
+    if (!PUBLIC_STATUSES.includes(listing.status)) {
+        throw new AppError(404, 'Listing not found');
+    }
+    return toPublicListing(listing);
+};
 export const listingService = {
     getPublicListings,
     createListing,
+    getListingById,
 };

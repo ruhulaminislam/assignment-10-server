@@ -104,3 +104,19 @@ export const createListing: RequestHandler = catchAsync(async (req, res) => {
     data: { listing },
   });
 });
+
+export const getListingById: RequestHandler = catchAsync(async (req, res) => {
+  const { id } = req.params;
+
+  if (!id || typeof id !== 'string') {
+    throw new AppError(400, 'Listing ID is required');
+  }
+
+  const listing = await listingService.getListingById(id);
+
+  res.status(200).json({
+    success: true,
+    message: 'Listing retrieved successfully',
+    data: { listing },
+  });
+});
