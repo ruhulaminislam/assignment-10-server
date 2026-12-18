@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { TestRoutes } from '../modules/test/test.routes.js';
 import { ListingRoutes } from '../modules/listings/listing.routes.js';
+import { CategoryRoutes } from '../modules/categories/category.routes.js';
 const router = Router();
 const moduleRoutes = [
     {
@@ -10,6 +11,10 @@ const moduleRoutes = [
     {
         path: '/listings',
         route: ListingRoutes,
+    },
+    {
+        path: '/categories',
+        route: CategoryRoutes,
     },
 ];
 moduleRoutes.forEach((route) => {
