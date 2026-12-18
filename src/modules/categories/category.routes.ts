@@ -1,9 +1,10 @@
 import { Router } from 'express';
-import { getPublicCategories } from './category.controller.js';
+import { getPublicCategories, getPopularCategories } from './category.controller.js';
 
 const router = Router();
 
-// Public route — no authentication or role middleware.
+// Public routes — no authentication or role middleware.
+router.get('/popular', getPopularCategories);
 router.get('/', getPublicCategories);
 
 export const CategoryRoutes = router;

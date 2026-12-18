@@ -13,3 +13,15 @@ export const getPublicCategories: RequestHandler = catchAsync(
     });
   },
 );
+
+export const getPopularCategories: RequestHandler = catchAsync(
+  async (_req, res) => {
+    const categories = await categoryService.getPopularCategories();
+
+    res.status(200).json({
+      success: true,
+      message: 'Popular categories retrieved successfully',
+      data: categories,
+    });
+  },
+);

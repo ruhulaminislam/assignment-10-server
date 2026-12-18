@@ -8,3 +8,11 @@ export const getPublicCategories = catchAsync(async (_req, res) => {
         data: categories,
     });
 });
+export const getPopularCategories = catchAsync(async (_req, res) => {
+    const categories = await categoryService.getPopularCategories();
+    res.status(200).json({
+        success: true,
+        message: 'Popular categories retrieved successfully',
+        data: categories,
+    });
+});

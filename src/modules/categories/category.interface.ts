@@ -17,3 +17,7 @@ export interface PublicCategory {
   image: string;
   isActive: boolean;
 }
+
+export interface PopularCategory extends PublicCategory {
+  listingCount: number;
+}
