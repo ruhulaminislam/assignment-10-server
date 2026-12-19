@@ -1,12 +1,20 @@
 import { Router } from 'express';
 import { authenticate } from '../../middlewares/authenticate.js';
 import { authorize } from '../../middlewares/authorize.js';
-import { createListing, getPublicListings, getListingById, } from './listing.controller.js';
+import { createListing, getMyListings, getPublicListings, getListingById, updateListing, deleteListing, } from './listing.controller.js';
 const router = Router();
 // Public routes — no authentication or role middleware.
 router.get('/', getPublicListings);
+// Seller-only route — requires role "seller" with sellerStatus "approved".
+// Static route must be registered before the dynamic "/:id" route.
+router.get('/my', authenticate, authorize('role:seller'), getMyListings);
 // Dynamic route must be registered AFTER static routes to prevent path capture
 router.get('/:id', getListingById);
 // Seller-only route — requires role "seller" with sellerStatus "approved".
 router.post('/', authenticate, authorize('role:seller'), createListing);
+// Seller-only route — ownership is verified in the service against the database.
+router.patch('/:id', authenticate, authorize('role:seller'), updateListing);
+// Seller (owner, non-sold) or admin — ownership and sold-status checks are
+// enforced in the service against the database.
+router.delete('/:id', authenticate, authorize('role:seller', 'role:admin'), deleteListing);
 export const ListingRoutes = router;

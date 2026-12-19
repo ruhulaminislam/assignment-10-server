@@ -62,6 +62,12 @@ export interface ListingBrowseQuery {
   limit: number;
 }
 
+export interface ListingMyQuery {
+  status?: ListingStatus;
+  page: number;
+  limit: number;
+}
+
 export interface ListingCreatePayload {
   title: string;
   description: string;
@@ -70,6 +76,16 @@ export interface ListingCreatePayload {
   categoryId: string;
   condition: ListingCondition;
   location: string;
+}
+
+export interface ListingUpdatePayload {
+  title?: string;
+  description?: string;
+  images?: string[];
+  price?: number;
+  categoryId?: string;
+  condition?: ListingCondition;
+  location?: string;
 }
 
 export interface PublicListingCategory {

@@ -1,7 +1,8 @@
 import mongoose from 'mongoose';
 import { Listing } from './listing.model.js';
+import { Category } from '../categories/category.model.js';
 import AppError from '../../errors/AppError.js';
-import { LISTING_SORTS } from './listing.interface.js';
+import { LISTING_CONDITIONS, LISTING_SORTS } from './listing.interface.js';
 const PUBLIC_STATUSES = ['approved', 'active'];
 const SORT_MAP = {
     price_asc: { price: 1 },
@@ -143,6 +144,41 @@ const getPublicListings = async (query) => {
         totalPages: Math.ceil(total / query.limit),
     };
 };
+const getMyListings = async (sellerId, query) => {
+    if (!mongoose.Types.ObjectId.isValid(sellerId)) {
+        throw new AppError(401, 'Invalid authenticated seller id');
+    }
+    const filter = {
+        sellerId: new mongoose.Types.ObjectId(sellerId),
+    };
+    if (query.status !== undefined) {
+        filter.status = query.status;
+    }
+    const skip = (query.page - 1) * query.limit;
+    const pipeline = [
+        { $match: filter },
+        ...JOIN_STAGES,
+        {
+            $facet: {
+                listings: [
+                    { $sort: { createdAt: -1 } },
+                    { $skip: skip },
+                    { $limit: query.limit },
+                ],
+                totalCount: [{ $count: 'count' }],
+            },
+        },
+    ];
+    const [result] = await Listing.aggregate(pipeline);
+    const listings = result?.listings ?? [];
+    const total = result?.totalCount?.[0]?.count ?? 0;
+    return {
+        listings: listings.map(toPublicListing),
+        total,
+        page: query.page,
+        totalPages: Math.ceil(total / query.limit),
+    };
+};
 const createListing = async (payload, sellerId) => {
     if (!mongoose.Types.ObjectId.isValid(payload.categoryId)) {
         throw new AppError(400, 'Invalid categoryId');
@@ -181,6 +217,109 @@ const createListing = async (payload, sellerId) => {
         throw error;
     }
 };
+const validateUpdatePayload = async (payload) => {
+    if (payload.title !== undefined) {
+        if (typeof payload.title !== 'string' || payload.title.trim() === '') {
+            throw new AppError(400, 'Invalid title value');
+        }
+    }
+    if (payload.description !== undefined) {
+        if (typeof payload.description !== 'string' ||
+            payload.description.trim() === '') {
+            throw new AppError(400, 'Invalid description value');
+        }
+    }
+    if (payload.location !== undefined) {
+        if (typeof payload.location !== 'string' ||
+            payload.location.trim() === '') {
+            throw new AppError(400, 'Invalid location value');
+        }
+    }
+    if (payload.images !== undefined) {
+        if (!Array.isArray(payload.images) ||
+            payload.images.length === 0 ||
+            payload.images.some((image) => typeof image !== 'string' || image.trim() === '')) {
+            throw new AppError(400, 'Invalid images value');
+        }
+    }
+    if (payload.price !== undefined) {
+        if (typeof payload.price !== 'number' ||
+            !Number.isFinite(payload.price) ||
+            payload.price <= 0) {
+            throw new AppError(400, 'Invalid price value');
+        }
+    }
+    if (payload.condition !== undefined) {
+        if (!LISTING_CONDITIONS.includes(payload.condition)) {
+            throw new AppError(400, 'Invalid condition value');
+        }
+    }
+    if (payload.categoryId !== undefined) {
+        if (typeof payload.categoryId !== 'string' ||
+            !mongoose.Types.ObjectId.isValid(payload.categoryId)) {
+            throw new AppError(400, 'Invalid categoryId');
+        }
+        const category = await Category.findById(payload.categoryId);
+        if (!category || !category.isActive) {
+            throw new AppError(400, 'Category not found or inactive');
+        }
+    }
+};
+const updateListing = async (listingId, sellerId, payload) => {
+    if (!mongoose.Types.ObjectId.isValid(listingId)) {
+        throw new AppError(400, 'Invalid listing ID');
+    }
+    if (!mongoose.Types.ObjectId.isValid(sellerId)) {
+        throw new AppError(401, 'Invalid authenticated seller id');
+    }
+    const hasWritableField = Object.values(payload).some((value) => value !== undefined);
+    if (!hasWritableField) {
+        throw new AppError(400, 'No valid fields provided for update');
+    }
+    await validateUpdatePayload(payload);
+    try {
+        const listing = await Listing.findById(listingId);
+        if (!listing) {
+            throw new AppError(404, 'Listing not found');
+        }
+        if (listing.sellerId.toString() !== sellerId) {
+            throw new AppError(403, 'Not authorized to update this listing');
+        }
+        if (payload.title !== undefined)
+            listing.title = payload.title;
+        if (payload.description !== undefined) {
+            listing.description = payload.description;
+        }
+        if (payload.images !== undefined)
+            listing.images = payload.images;
+        if (payload.price !== undefined)
+            listing.price = payload.price;
+        if (payload.categoryId !== undefined) {
+            listing.categoryId = new mongoose.Types.ObjectId(payload.categoryId);
+        }
+        if (payload.condition !== undefined) {
+            listing.condition = payload.condition;
+        }
+        if (payload.location !== undefined)
+            listing.location = payload.location;
+        await listing.save();
+        const [joined] = await Listing.aggregate([
+            { $match: { _id: listing._id } },
+            ...JOIN_STAGES,
+        ]);
+        if (!joined) {
+            throw new AppError(404, 'Listing not found');
+        }
+        return toPublicListing(joined);
+    }
+    catch (error) {
+        if (error instanceof mongoose.Error.ValidationError ||
+            error instanceof mongoose.Error.CastError) {
+            throw new AppError(400, error.message);
+        }
+        throw error;
+    }
+};
 const getListingById = async (listingId) => {
     if (!mongoose.Types.ObjectId.isValid(listingId)) {
         throw new AppError(400, 'Invalid listing ID');
@@ -202,8 +341,34 @@ const getListingById = async (listingId) => {
     }
     return toPublicListing(listing);
 };
+const deleteListing = async (listingId, userId, userRole) => {
+    if (!mongoose.Types.ObjectId.isValid(listingId)) {
+        throw new AppError(400, 'Invalid listing ID');
+    }
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+        throw new AppError(401, 'Invalid authenticated user id');
+    }
+    const listing = await Listing.findById(listingId);
+    if (!listing) {
+        throw new AppError(404, 'Listing not found');
+    }
+    if (userRole !== 'admin') {
+        if (listing.sellerId.toString() !== userId) {
+            throw new AppError(403, 'Not authorized to delete this listing');
+        }
+        if (listing.status === 'sold') {
+            throw new AppError(400, 'Sold listings cannot be deleted by seller');
+        }
+    }
+    // Delete only the listing document; any historical orders referencing this
+    // listingId remain untouched.
+    await Listing.findByIdAndDelete(listingId);
+};
 export const listingService = {
     getPublicListings,
+    getMyListings,
     createListing,
+    updateListing,
+    deleteListing,
     getListingById,
 };
