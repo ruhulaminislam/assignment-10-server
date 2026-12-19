@@ -15,8 +15,19 @@ export const UPDATABLE_PROFILE_FIELDS = [
   'address',
 ] as const;
 
+export const UPDATABLE_SELLER_PROFILE_FIELDS = [
+  'businessName',
+  'businessDescription',
+  'phone',
+  'address',
+  'profileImage',
+] as const;
+
 export type UpdatableProfileField =
   (typeof UPDATABLE_PROFILE_FIELDS)[number];
+
+export type UpdatableSellerProfileField =
+  (typeof UPDATABLE_SELLER_PROFILE_FIELDS)[number];
 
 export interface IUser {
   _id: Types.ObjectId;
@@ -43,6 +54,14 @@ export interface UpdateMyProfilePayload {
   address?: string;
 }
 
+export interface UpdateSellerProfilePayload {
+  businessName?: string;
+  businessDescription?: string;
+  phone?: string;
+  address?: string;
+  profileImage?: string;
+}
+
 export interface UserProfile {
   _id: string;
   name: string;
@@ -57,4 +76,49 @@ export interface UserProfile {
   businessName: string | null;
   businessDescription: string | null;
   createdAt: string;
+}
+
+export interface UsersListQuery {
+  search?: string;
+  page: number;
+  limit: number;
+}
+
+export interface UserListItem {
+  _id: string;
+  name: string;
+  email: string;
+  role: string;
+  isBanned: boolean;
+  createdAt: string;
+}
+
+export interface UsersListResult {
+  users: UserListItem[];
+  total: number;
+  page: number;
+  totalPages: number;
+}
+
+export interface SellersListQuery {
+  sellerStatus?: UserSellerStatus;
+  page: number;
+  limit: number;
+}
+
+export interface SellerListItem {
+  _id: string;
+  name: string;
+  email: string;
+  sellerStatus: string;
+  businessName: string | null;
+  isBanned: boolean;
+  createdAt: string;
+}
+
+export interface SellersListResult {
+  sellers: SellerListItem[];
+  total: number;
+  page: number;
+  totalPages: number;
 }

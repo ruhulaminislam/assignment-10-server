@@ -6,3 +6,10 @@ export const UPDATABLE_PROFILE_FIELDS = [
     'phone',
     'address',
 ];
+export const UPDATABLE_SELLER_PROFILE_FIELDS = [
+    'businessName',
+    'businessDescription',
+    'phone',
+    'address',
+    'profileImage',
+];
