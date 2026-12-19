@@ -18,6 +18,24 @@ export interface PublicCategory {
   isActive: boolean;
 }
 
+export interface AdminCategory extends PublicCategory {
+  listingCount: number;
+}
+
 export interface PopularCategory extends PublicCategory {
   listingCount: number;
+}
+
+export interface CreateCategoryPayload {
+  name: string;
+  description: string;
+  image: string;
+  isActive?: boolean;
+}
+
+export interface UpdateCategoryPayload {
+  name?: string;
+  description?: string;
+  image?: string;
+  isActive?: boolean;
 }
