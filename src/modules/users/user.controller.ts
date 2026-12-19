@@ -5,8 +5,10 @@ import { userService } from './user.service.js';
 import {
   UPDATABLE_PROFILE_FIELDS,
   UPDATABLE_SELLER_PROFILE_FIELDS,
+  USER_SELLER_STATUSES,
   type UpdateMyProfilePayload,
   type UpdateSellerProfilePayload,
+  type UpdateSellerStatusPayload,
 } from './user.interface.js';
 
 const hasOwn = (record: Record<string, unknown>, key: string): boolean =>
@@ -245,6 +247,67 @@ export const updateSellerProfile: RequestHandler = catchAsync(
     res.status(200).json({
       success: true,
       message: 'Seller profile updated',
+      data: { user },
+    });
+  },
+);
+
+const parseSellerStatusUpdatePayload = (
+  body: unknown,
+): UpdateSellerStatusPayload => {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw new AppError(400, 'Invalid request body');
+  }
+
+  const data = body as Record<string, unknown>;
+  const keys = Object.keys(data);
+
+  if (keys.length === 0) {
+    throw new AppError(400, 'Seller status is required');
+  }
+
+  for (const key of keys) {
+    if (key !== 'sellerStatus') {
+      throw new AppError(400, `Field "${key}" cannot be updated`);
+    }
+  }
+
+  if (!hasOwn(data, 'sellerStatus')) {
+    throw new AppError(400, 'Seller status is required');
+  }
+
+  if (typeof data.sellerStatus !== 'string') {
+    throw new AppError(400, 'Seller status must be a string');
+  }
+
+  const sellerStatus = data.sellerStatus.trim();
+  if (
+    !(USER_SELLER_STATUSES as readonly string[]).includes(sellerStatus)
+  ) {
+    throw new AppError(
+      400,
+      'Seller status must be one of: pending, approved, rejected',
+    );
+  }
+
+  return {
+    sellerStatus: sellerStatus as UpdateSellerStatusPayload['sellerStatus'],
+  };
+};
+
+export const updateSellerStatus: RequestHandler = catchAsync(
+  async (req, res) => {
+    const userId = req.params.id;
+    if (typeof userId !== 'string' || !userId) {
+      throw new AppError(400, 'Invalid user ID');
+    }
+
+    const payload = parseSellerStatusUpdatePayload(req.body);
+    const user = await userService.updateSellerStatus(userId, payload);
+
+    res.status(200).json({
+      success: true,
+      message: 'Seller status updated',
       data: { user },
     });
   },

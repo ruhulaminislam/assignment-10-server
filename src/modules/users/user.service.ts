@@ -5,6 +5,7 @@ import type {
   IUser,
   UpdateMyProfilePayload,
   UpdateSellerProfilePayload,
+  UpdateSellerStatusPayload,
   UserProfile,
 } from './user.interface.js';
 
@@ -124,6 +125,38 @@ const updateSellerProfile = async (
     const updated = await User.findByIdAndUpdate(
       new mongoose.Types.ObjectId(userId),
       { $set: updates },
+      { new: true, runValidators: true },
+    ).lean<IUser>();
+
+    if (!updated) {
+      throw new AppError(404, 'User not found');
+    }
+
+    return toUserProfile(updated);
+  } catch (error) {
+    if (
+      error instanceof mongoose.Error.ValidationError ||
+      error instanceof mongoose.Error.CastError
+    ) {
+      throw new AppError(400, error.message);
+    }
+    throw error;
+  }
+};
+
+const updateSellerStatus = async (
+  userId: string,
+  payload: UpdateSellerStatusPayload,
+): Promise<UserProfile> => {
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    throw new AppError(400, 'Invalid user ID');
+  }
+
+  // Explicit allowlist: only sellerStatus can ever reach the update document.
+  try {
+    const updated = await User.findByIdAndUpdate(
+      new mongoose.Types.ObjectId(userId),
+      { $set: { sellerStatus: payload.sellerStatus } },
       { new: true, runValidators: true },
     ).lean<IUser>();
 
@@ -317,6 +350,7 @@ const getSellersList = async (query: {
 export const userService = {
   updateMyProfile,
   updateSellerProfile,
+  updateSellerStatus,
   getUsersList,
   getSellersList,
 };

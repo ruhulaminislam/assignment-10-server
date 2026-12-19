@@ -4,6 +4,7 @@ import { authorize } from '../../middlewares/authorize.js';
 import {
   updateMyProfile,
   updateSellerProfile,
+  updateSellerStatus,
   getUsersList,
   getSellersList,
 } from './user.controller.js';
@@ -25,5 +26,13 @@ router.get('/', authenticate, authorize('role:admin'), getUsersList);
 
 // Admin-only sellers list
 router.get('/sellers', authenticate, authorize('role:admin'), getSellersList);
+
+// Admin-only seller registration status update
+router.patch(
+  '/:id/seller-status',
+  authenticate,
+  authorize('role:admin'),
+  updateSellerStatus,
+);
 
 export const UserRoutes = router;

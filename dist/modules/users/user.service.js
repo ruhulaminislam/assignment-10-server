@@ -93,6 +93,26 @@ const updateSellerProfile = async (userId, payload) => {
         throw error;
     }
 };
+const updateSellerStatus = async (userId, payload) => {
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+        throw new AppError(400, 'Invalid user ID');
+    }
+    // Explicit allowlist: only sellerStatus can ever reach the update document.
+    try {
+        const updated = await User.findByIdAndUpdate(new mongoose.Types.ObjectId(userId), { $set: { sellerStatus: payload.sellerStatus } }, { new: true, runValidators: true }).lean();
+        if (!updated) {
+            throw new AppError(404, 'User not found');
+        }
+        return toUserProfile(updated);
+    }
+    catch (error) {
+        if (error instanceof mongoose.Error.ValidationError ||
+            error instanceof mongoose.Error.CastError) {
+            throw new AppError(400, error.message);
+        }
+        throw error;
+    }
+};
 const getUsersList = async (query) => {
     const filter = { role: 'user' };
     if (query.search) {
@@ -199,6 +219,7 @@ const getSellersList = async (query) => {
 export const userService = {
     updateMyProfile,
     updateSellerProfile,
+    updateSellerStatus,
     getUsersList,
     getSellersList,
 };

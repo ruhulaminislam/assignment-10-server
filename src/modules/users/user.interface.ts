@@ -62,6 +62,10 @@ export interface UpdateSellerProfilePayload {
   profileImage?: string;
 }
 
+export interface UpdateSellerStatusPayload {
+  sellerStatus: Exclude<UserSellerStatus, null>;
+}
+
 export interface UserProfile {
   _id: string;
   name: string;
