@@ -68,6 +68,15 @@ export interface ListingMyQuery {
   limit: number;
 }
 
+export interface ListingAdminQuery {
+  search?: string;
+  status?: ListingStatus;
+  category?: string;
+  sort?: ListingSort;
+  page: number;
+  limit: number;
+}
+
 export interface ListingCreatePayload {
   title: string;
   description: string;

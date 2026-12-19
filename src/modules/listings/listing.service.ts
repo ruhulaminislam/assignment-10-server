@@ -5,17 +5,34 @@ import AppError from '../../errors/AppError.js';
 import type { UserRole } from '../../middlewares/authenticate.js';
 import type {
   IListing,
+  ListingAdminQuery,
   ListingBrowseQuery,
   ListingCreatePayload,
   ListingMyQuery,
   ListingSort,
+  ListingStatus,
   ListingUpdatePayload,
   PublicListing,
   PublicListingsResult,
 } from './listing.interface.js';
-import { LISTING_CONDITIONS, LISTING_SORTS } from './listing.interface.js';
+import {
+  LISTING_CONDITIONS,
+  LISTING_SORTS,
+  LISTING_STATUSES,
+} from './listing.interface.js';
 
 const PUBLIC_STATUSES = ['approved', 'active'];
+
+const ALLOWED_ADMIN_STATUS_TRANSITIONS: Record<
+  ListingStatus,
+  ListingStatus[]
+> = {
+  pending: ['approved', 'active', 'rejected'],
+  approved: ['rejected'],
+  active: ['rejected'],
+  rejected: ['approved'],
+  sold: [],
+};
 
 type ListingFilter = PipelineStage.Match['$match'];
 
@@ -128,10 +145,11 @@ const toPublicListing = (doc: AggregatedListing): PublicListing => ({
   createdAt: doc.createdAt.toISOString(),
 });
 
-const buildFilter = (query: ListingBrowseQuery): ListingFilter => {
-  const filter: ListingFilter = {
-    status: { $in: PUBLIC_STATUSES },
-  };
+const buildCommonFilter = (query: {
+  search?: string;
+  category?: string;
+}): ListingFilter => {
+  const filter: ListingFilter = {};
 
   if (query.search) {
     const pattern = new RegExp(escapeRegex(query.search), 'i');
@@ -144,6 +162,15 @@ const buildFilter = (query: ListingBrowseQuery): ListingFilter => {
     }
     filter.categoryId = new mongoose.Types.ObjectId(query.category);
   }
+
+  return filter;
+};
+
+const buildFilter = (query: ListingBrowseQuery): ListingFilter => {
+  const filter: ListingFilter = {
+    ...buildCommonFilter(query),
+    status: { $in: PUBLIC_STATUSES },
+  };
 
   if (query.condition) {
     filter.condition = query.condition;
@@ -167,27 +194,20 @@ const buildFilter = (query: ListingBrowseQuery): ListingFilter => {
   return filter;
 };
 
-const getPublicListings = async (
-  query: ListingBrowseQuery,
+const runPaginatedAggregation = async (
+  filter: ListingFilter,
+  sort: Record<string, 1 | -1>,
+  page: number,
+  limit: number,
 ): Promise<PublicListingsResult> => {
-  if (query.sort !== undefined && !LISTING_SORTS.includes(query.sort)) {
-    throw new AppError(400, 'Invalid sort value');
-  }
-
-  const filter = buildFilter(query);
-  const sort = SORT_MAP[query.sort ?? 'newest'];
-  const skip = (query.page - 1) * query.limit;
+  const skip = (page - 1) * limit;
 
   const pipeline: PipelineStage[] = [
     { $match: filter },
     ...JOIN_STAGES,
     {
       $facet: {
-        listings: [
-          { $sort: sort },
-          { $skip: skip },
-          { $limit: query.limit },
-        ],
+        listings: [{ $sort: sort }, { $skip: skip }, { $limit: limit }],
         totalCount: [{ $count: 'count' }],
       },
     },
@@ -201,9 +221,42 @@ const getPublicListings = async (
   return {
     listings: listings.map(toPublicListing),
     total,
-    page: query.page,
-    totalPages: Math.ceil(total / query.limit),
+    page,
+    totalPages: Math.ceil(total / limit),
   };
+};
+
+const getPublicListings = async (
+  query: ListingBrowseQuery,
+): Promise<PublicListingsResult> => {
+  if (query.sort !== undefined && !LISTING_SORTS.includes(query.sort)) {
+    throw new AppError(400, 'Invalid sort value');
+  }
+
+  const filter = buildFilter(query);
+  const sort = SORT_MAP[query.sort ?? 'newest'];
+
+  return runPaginatedAggregation(filter, sort, query.page, query.limit);
+};
+
+const getAdminListings = async (
+  query: ListingAdminQuery,
+): Promise<PublicListingsResult> => {
+  if (query.sort !== undefined && !LISTING_SORTS.includes(query.sort)) {
+    throw new AppError(400, 'Invalid sort value');
+  }
+  if (query.status !== undefined && !LISTING_STATUSES.includes(query.status)) {
+    throw new AppError(400, 'Invalid status value');
+  }
+
+  const filter = buildCommonFilter(query);
+  if (query.status !== undefined) {
+    filter.status = query.status;
+  }
+
+  const sort = SORT_MAP[query.sort ?? 'newest'];
+
+  return runPaginatedAggregation(filter, sort, query.page, query.limit);
 };
 
 const getMyListings = async (
@@ -487,11 +540,84 @@ const deleteListing = async (
   await Listing.findByIdAndDelete(listingId);
 };
 
+const updateListingStatus = async (
+  listingId: string,
+  status: ListingStatus,
+): Promise<PublicListing> => {
+  if (!mongoose.Types.ObjectId.isValid(listingId)) {
+    throw new AppError(400, 'Invalid listing ID');
+  }
+  if (!LISTING_STATUSES.includes(status)) {
+    throw new AppError(400, 'Invalid status value');
+  }
+
+  const listing = await Listing.findById(listingId);
+  if (!listing) {
+    throw new AppError(404, 'Listing not found');
+  }
+
+  const allowedTargets = ALLOWED_ADMIN_STATUS_TRANSITIONS[listing.status];
+  if (!allowedTargets.includes(status)) {
+    throw new AppError(
+      400,
+      `Cannot transition listing status from '${listing.status}' to '${status}'`,
+    );
+  }
+
+  listing.status = status;
+  await listing.save();
+
+  const [joined] = await Listing.aggregate<AggregatedListing>([
+    { $match: { _id: listing._id } },
+    ...JOIN_STAGES,
+  ]);
+
+  if (!joined) {
+    throw new AppError(404, 'Listing not found');
+  }
+
+  return toPublicListing(joined);
+};
+
+const toggleListingFeature = async (
+  listingId: string,
+  isFeatured: boolean,
+): Promise<PublicListing> => {
+  if (!mongoose.Types.ObjectId.isValid(listingId)) {
+    throw new AppError(400, 'Invalid listing ID');
+  }
+  if (typeof isFeatured !== 'boolean') {
+    throw new AppError(400, 'isFeatured must be a boolean');
+  }
+
+  const listing = await Listing.findById(listingId);
+  if (!listing) {
+    throw new AppError(404, 'Listing not found');
+  }
+
+  listing.isFeatured = isFeatured;
+  await listing.save();
+
+  const [joined] = await Listing.aggregate<AggregatedListing>([
+    { $match: { _id: listing._id } },
+    ...JOIN_STAGES,
+  ]);
+
+  if (!joined) {
+    throw new AppError(404, 'Listing not found');
+  }
+
+  return toPublicListing(joined);
+};
+
 export const listingService = {
   getPublicListings,
+  getAdminListings,
   getMyListings,
   createListing,
   updateListing,
+  updateListingStatus,
+  toggleListingFeature,
   deleteListing,
   getListingById,
 };

@@ -3,6 +3,7 @@ import catchAsync from '../../utils/catchAsync.js';
 import AppError from '../../errors/AppError.js';
 import { listingService } from './listing.service.js';
 import type {
+  ListingAdminQuery,
   ListingBrowseQuery,
   ListingCondition,
   ListingCreatePayload,
@@ -271,3 +272,105 @@ export const deleteListing: RequestHandler = catchAsync(async (req, res) => {
     data: null,
   });
 });
+
+export const getAdminListings: RequestHandler = catchAsync(
+  async (req, res) => {
+    const query = req.query as Record<string, unknown>;
+
+    const statusRaw = parseOptionalString(query.status);
+    if (
+      statusRaw !== undefined &&
+      !LISTING_STATUSES.includes(statusRaw as ListingStatus)
+    ) {
+      throw new AppError(400, 'Invalid status value');
+    }
+
+    const sortRaw = parseOptionalString(query.sort);
+    if (
+      sortRaw !== undefined &&
+      !LISTING_SORTS.includes(sortRaw as ListingSort)
+    ) {
+      throw new AppError(400, 'Invalid sort value');
+    }
+
+    const adminQuery: ListingAdminQuery = {
+      search: parseOptionalString(query.search),
+      status: statusRaw as ListingStatus | undefined,
+      category: parseOptionalString(query.category),
+      sort: sortRaw as ListingSort | undefined,
+      page: parsePositiveInt(query.page, 1),
+      limit: Math.min(50, parsePositiveInt(query.limit, 10)),
+    };
+
+    const result = await listingService.getAdminListings(adminQuery);
+
+    res.status(200).json({
+      success: true,
+      message: 'Listings retrieved successfully',
+      data: result,
+    });
+  },
+);
+
+export const updateListingStatus: RequestHandler = catchAsync(
+  async (req, res) => {
+    const { id } = req.params;
+    if (!id || typeof id !== 'string') {
+      throw new AppError(400, 'Listing ID is required');
+    }
+
+    const body = req.body;
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      throw new AppError(400, 'Invalid request body');
+    }
+
+    const raw = body as Record<string, unknown>;
+    if (
+      typeof raw.status !== 'string' ||
+      !LISTING_STATUSES.includes(raw.status as ListingStatus)
+    ) {
+      throw new AppError(400, 'Invalid status value');
+    }
+
+    const listing = await listingService.updateListingStatus(
+      id,
+      raw.status as ListingStatus,
+    );
+
+    res.status(200).json({
+      success: true,
+      message: 'Listing status updated',
+      data: { listing },
+    });
+  },
+);
+
+export const toggleListingFeature: RequestHandler = catchAsync(
+  async (req, res) => {
+    const { id } = req.params;
+    if (!id || typeof id !== 'string') {
+      throw new AppError(400, 'Listing ID is required');
+    }
+
+    const body = req.body;
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      throw new AppError(400, 'Invalid request body');
+    }
+
+    const raw = body as Record<string, unknown>;
+    if (typeof raw.isFeatured !== 'boolean') {
+      throw new AppError(400, 'isFeatured must be a boolean');
+    }
+
+    const listing = await listingService.toggleListingFeature(
+      id,
+      raw.isFeatured,
+    );
+
+    res.status(200).json({
+      success: true,
+      message: 'Listing featured status updated',
+      data: { listing },
+    });
+  },
+);

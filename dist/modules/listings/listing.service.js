@@ -2,8 +2,15 @@ import mongoose from 'mongoose';
 import { Listing } from './listing.model.js';
 import { Category } from '../categories/category.model.js';
 import AppError from '../../errors/AppError.js';
-import { LISTING_CONDITIONS, LISTING_SORTS } from './listing.interface.js';
+import { LISTING_CONDITIONS, LISTING_SORTS, LISTING_STATUSES, } from './listing.interface.js';
 const PUBLIC_STATUSES = ['approved', 'active'];
+const ALLOWED_ADMIN_STATUS_TRANSITIONS = {
+    pending: ['approved', 'active', 'rejected'],
+    approved: ['rejected'],
+    active: ['rejected'],
+    rejected: ['approved'],
+    sold: [],
+};
 const SORT_MAP = {
     price_asc: { price: 1 },
     price_desc: { price: -1 },
@@ -81,10 +88,8 @@ const toPublicListing = (doc) => ({
     views: doc.views,
     createdAt: doc.createdAt.toISOString(),
 });
-const buildFilter = (query) => {
-    const filter = {
-        status: { $in: PUBLIC_STATUSES },
-    };
+const buildCommonFilter = (query) => {
+    const filter = {};
     if (query.search) {
         const pattern = new RegExp(escapeRegex(query.search), 'i');
         filter.$or = [{ title: pattern }, { description: pattern }];
@@ -95,6 +100,13 @@ const buildFilter = (query) => {
         }
         filter.categoryId = new mongoose.Types.ObjectId(query.category);
     }
+    return filter;
+};
+const buildFilter = (query) => {
+    const filter = {
+        ...buildCommonFilter(query),
+        status: { $in: PUBLIC_STATUSES },
+    };
     if (query.condition) {
         filter.condition = query.condition;
     }
@@ -113,23 +125,14 @@ const buildFilter = (query) => {
     }
     return filter;
 };
-const getPublicListings = async (query) => {
-    if (query.sort !== undefined && !LISTING_SORTS.includes(query.sort)) {
-        throw new AppError(400, 'Invalid sort value');
-    }
-    const filter = buildFilter(query);
-    const sort = SORT_MAP[query.sort ?? 'newest'];
-    const skip = (query.page - 1) * query.limit;
+const runPaginatedAggregation = async (filter, sort, page, limit) => {
+    const skip = (page - 1) * limit;
     const pipeline = [
         { $match: filter },
         ...JOIN_STAGES,
         {
             $facet: {
-                listings: [
-                    { $sort: sort },
-                    { $skip: skip },
-                    { $limit: query.limit },
-                ],
+                listings: [{ $sort: sort }, { $skip: skip }, { $limit: limit }],
                 totalCount: [{ $count: 'count' }],
             },
         },
@@ -140,9 +143,31 @@ const getPublicListings = async (query) => {
     return {
         listings: listings.map(toPublicListing),
         total,
-        page: query.page,
-        totalPages: Math.ceil(total / query.limit),
+        page,
+        totalPages: Math.ceil(total / limit),
     };
+};
+const getPublicListings = async (query) => {
+    if (query.sort !== undefined && !LISTING_SORTS.includes(query.sort)) {
+        throw new AppError(400, 'Invalid sort value');
+    }
+    const filter = buildFilter(query);
+    const sort = SORT_MAP[query.sort ?? 'newest'];
+    return runPaginatedAggregation(filter, sort, query.page, query.limit);
+};
+const getAdminListings = async (query) => {
+    if (query.sort !== undefined && !LISTING_SORTS.includes(query.sort)) {
+        throw new AppError(400, 'Invalid sort value');
+    }
+    if (query.status !== undefined && !LISTING_STATUSES.includes(query.status)) {
+        throw new AppError(400, 'Invalid status value');
+    }
+    const filter = buildCommonFilter(query);
+    if (query.status !== undefined) {
+        filter.status = query.status;
+    }
+    const sort = SORT_MAP[query.sort ?? 'newest'];
+    return runPaginatedAggregation(filter, sort, query.page, query.limit);
 };
 const getMyListings = async (sellerId, query) => {
     if (!mongoose.Types.ObjectId.isValid(sellerId)) {
@@ -364,11 +389,62 @@ const deleteListing = async (listingId, userId, userRole) => {
     // listingId remain untouched.
     await Listing.findByIdAndDelete(listingId);
 };
+const updateListingStatus = async (listingId, status) => {
+    if (!mongoose.Types.ObjectId.isValid(listingId)) {
+        throw new AppError(400, 'Invalid listing ID');
+    }
+    if (!LISTING_STATUSES.includes(status)) {
+        throw new AppError(400, 'Invalid status value');
+    }
+    const listing = await Listing.findById(listingId);
+    if (!listing) {
+        throw new AppError(404, 'Listing not found');
+    }
+    const allowedTargets = ALLOWED_ADMIN_STATUS_TRANSITIONS[listing.status];
+    if (!allowedTargets.includes(status)) {
+        throw new AppError(400, `Cannot transition listing status from '${listing.status}' to '${status}'`);
+    }
+    listing.status = status;
+    await listing.save();
+    const [joined] = await Listing.aggregate([
+        { $match: { _id: listing._id } },
+        ...JOIN_STAGES,
+    ]);
+    if (!joined) {
+        throw new AppError(404, 'Listing not found');
+    }
+    return toPublicListing(joined);
+};
+const toggleListingFeature = async (listingId, isFeatured) => {
+    if (!mongoose.Types.ObjectId.isValid(listingId)) {
+        throw new AppError(400, 'Invalid listing ID');
+    }
+    if (typeof isFeatured !== 'boolean') {
+        throw new AppError(400, 'isFeatured must be a boolean');
+    }
+    const listing = await Listing.findById(listingId);
+    if (!listing) {
+        throw new AppError(404, 'Listing not found');
+    }
+    listing.isFeatured = isFeatured;
+    await listing.save();
+    const [joined] = await Listing.aggregate([
+        { $match: { _id: listing._id } },
+        ...JOIN_STAGES,
+    ]);
+    if (!joined) {
+        throw new AppError(404, 'Listing not found');
+    }
+    return toPublicListing(joined);
+};
 export const listingService = {
     getPublicListings,
+    getAdminListings,
     getMyListings,
     createListing,
     updateListing,
+    updateListingStatus,
+    toggleListingFeature,
     deleteListing,
     getListingById,
 };
