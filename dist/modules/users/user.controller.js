@@ -226,6 +226,61 @@ export const updateSellerStatus = catchAsync(async (req, res) => {
         data: { user },
     });
 });
+const parseBanStatusUpdatePayload = (body) => {
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+        throw new AppError(400, 'Invalid request body');
+    }
+    const data = body;
+    const keys = Object.keys(data);
+    if (keys.length === 0) {
+        throw new AppError(400, 'isBanned is required');
+    }
+    for (const key of keys) {
+        if (key !== 'isBanned') {
+            throw new AppError(400, `Field "${key}" cannot be updated`);
+        }
+    }
+    if (typeof data.isBanned !== 'boolean') {
+        throw new AppError(400, 'isBanned must be a boolean');
+    }
+    return { isBanned: data.isBanned };
+};
+export const getUserById = catchAsync(async (req, res) => {
+    const userId = req.params.id;
+    if (typeof userId !== 'string' || !userId) {
+        throw new AppError(400, 'Invalid user ID');
+    }
+    const result = await userService.getUserById(userId);
+    res.status(200).json({
+        success: true,
+        data: result,
+    });
+});
+export const updateBanStatus = catchAsync(async (req, res) => {
+    const userId = req.params.id;
+    if (typeof userId !== 'string' || !userId) {
+        throw new AppError(400, 'Invalid user ID');
+    }
+    const payload = parseBanStatusUpdatePayload(req.body);
+    const user = await userService.updateBanStatus(userId, payload);
+    res.status(200).json({
+        success: true,
+        message: 'User ban status updated',
+        data: { user },
+    });
+});
+export const promoteUser = catchAsync(async (req, res) => {
+    const userId = req.params.id;
+    if (typeof userId !== 'string' || !userId) {
+        throw new AppError(400, 'Invalid user ID');
+    }
+    const user = await userService.promoteUser(userId);
+    res.status(200).json({
+        success: true,
+        message: 'User promoted to seller',
+        data: { user },
+    });
+});
 const parseUsersListQuery = (query) => {
     const parsed = {
         page: 1,

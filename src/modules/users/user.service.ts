@@ -1,12 +1,18 @@
 import mongoose from 'mongoose';
 import AppError from '../../errors/AppError.js';
+import '../listings/listing.model.js';
+import { Order } from '../orders/order.model.js';
 import { User } from './user.model.js';
 import type {
+  AdminUserDetail,
   IUser,
+  UpdateBanStatusPayload,
   UpdateMyProfilePayload,
   UpdateSellerProfilePayload,
   UpdateSellerStatusPayload,
+  UserOrdersSummary,
   UserProfile,
+  UserRecentOrder,
 } from './user.interface.js';
 
 const toUserProfile = (doc: IUser): UserProfile => ({
@@ -157,6 +163,167 @@ const updateSellerStatus = async (
     const updated = await User.findByIdAndUpdate(
       new mongoose.Types.ObjectId(userId),
       { $set: { sellerStatus: payload.sellerStatus } },
+      { new: true, runValidators: true },
+    ).lean<IUser>();
+
+    if (!updated) {
+      throw new AppError(404, 'User not found');
+    }
+
+    return toUserProfile(updated);
+  } catch (error) {
+    if (
+      error instanceof mongoose.Error.ValidationError ||
+      error instanceof mongoose.Error.CastError
+    ) {
+      throw new AppError(400, error.message);
+    }
+    throw error;
+  }
+};
+
+const RECENT_ORDERS_LIMIT = 10;
+
+const getOrdersSummary = async (userId: string): Promise<UserOrdersSummary> => {
+  const buyerObjectId = new mongoose.Types.ObjectId(userId);
+
+  const [stats] = await Order.aggregate<{
+    totalOrders: number;
+    totalSpent: number;
+  }>([
+    { $match: { buyerId: buyerObjectId } },
+    {
+      $group: {
+        _id: null,
+        totalOrders: { $sum: 1 },
+        totalSpent: {
+          $sum: {
+            $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$amount', 0],
+          },
+        },
+      },
+    },
+  ]);
+
+  const recentOrderDocs = await Order.find({ buyerId: buyerObjectId })
+    .sort({ createdAt: -1 })
+    .limit(RECENT_ORDERS_LIMIT)
+    .populate('listingId', 'title')
+    .lean();
+
+  const recentOrders: UserRecentOrder[] = recentOrderDocs.map((order) => {
+    const listing = order.listingId as
+      | { _id: mongoose.Types.ObjectId; title?: string }
+      | mongoose.Types.ObjectId
+      | null;
+    const listingSummary =
+      listing && typeof listing === 'object' && 'title' in listing
+        ? {
+            _id: listing._id.toString(),
+            title: typeof listing.title === 'string' ? listing.title : '',
+          }
+        : null;
+
+    return {
+      _id: order._id.toString(),
+      listingId: listingSummary,
+      amount: order.amount,
+      status: order.status,
+      paymentStatus: order.paymentStatus,
+      createdAt:
+        order.createdAt instanceof Date
+          ? order.createdAt.toISOString()
+          : new Date(order.createdAt).toISOString(),
+    };
+  });
+
+  return {
+    totalOrders: stats?.totalOrders ?? 0,
+    totalSpent: stats?.totalSpent ?? 0,
+    recentOrders,
+  };
+};
+
+const getUserById = async (userId: string): Promise<AdminUserDetail> => {
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    throw new AppError(400, 'Invalid user ID');
+  }
+
+  const user = await User.findById(userId).lean<IUser>();
+  if (!user) {
+    throw new AppError(404, 'User not found');
+  }
+
+  const ordersSummary = await getOrdersSummary(userId);
+
+  return {
+    user: toUserProfile(user),
+    ordersSummary,
+  };
+};
+
+const updateBanStatus = async (
+  userId: string,
+  payload: UpdateBanStatusPayload,
+): Promise<UserProfile> => {
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    throw new AppError(400, 'Invalid user ID');
+  }
+
+  const existing = await User.findById(userId)
+    .select('role')
+    .lean<{ role: IUser['role'] }>();
+  if (!existing) {
+    throw new AppError(404, 'User not found');
+  }
+
+  if (payload.isBanned && existing.role === 'admin') {
+    throw new AppError(400, 'Cannot ban an admin account');
+  }
+
+  try {
+    const updated = await User.findByIdAndUpdate(
+      new mongoose.Types.ObjectId(userId),
+      { $set: { isBanned: payload.isBanned } },
+      { new: true, runValidators: true },
+    ).lean<IUser>();
+
+    if (!updated) {
+      throw new AppError(404, 'User not found');
+    }
+
+    return toUserProfile(updated);
+  } catch (error) {
+    if (
+      error instanceof mongoose.Error.ValidationError ||
+      error instanceof mongoose.Error.CastError
+    ) {
+      throw new AppError(400, error.message);
+    }
+    throw error;
+  }
+};
+
+const promoteUser = async (userId: string): Promise<UserProfile> => {
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    throw new AppError(400, 'Invalid user ID');
+  }
+
+  const existing = await User.findById(userId)
+    .select('role')
+    .lean<{ role: IUser['role'] }>();
+  if (!existing) {
+    throw new AppError(404, 'User not found');
+  }
+
+  if (existing.role === 'seller') {
+    throw new AppError(400, 'User is already a seller');
+  }
+
+  try {
+    const updated = await User.findByIdAndUpdate(
+      new mongoose.Types.ObjectId(userId),
+      { $set: { role: 'seller', sellerStatus: 'approved' } },
       { new: true, runValidators: true },
     ).lean<IUser>();
 
@@ -351,6 +518,9 @@ export const userService = {
   updateMyProfile,
   updateSellerProfile,
   updateSellerStatus,
+  getUserById,
+  updateBanStatus,
+  promoteUser,
   getUsersList,
   getSellersList,
 };

@@ -66,6 +66,30 @@ export interface UpdateSellerStatusPayload {
   sellerStatus: Exclude<UserSellerStatus, null>;
 }
 
+export interface UpdateBanStatusPayload {
+  isBanned: boolean;
+}
+
+export interface UserRecentOrder {
+  _id: string;
+  listingId: { _id: string; title: string } | null;
+  amount: number;
+  status: string;
+  paymentStatus: string;
+  createdAt: string;
+}
+
+export interface UserOrdersSummary {
+  totalOrders: number;
+  totalSpent: number;
+  recentOrders: UserRecentOrder[];
+}
+
+export interface AdminUserDetail {
+  user: UserProfile;
+  ordersSummary: UserOrdersSummary;
+}
+
 export interface UserProfile {
   _id: string;
   name: string;
