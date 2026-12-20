@@ -434,6 +434,10 @@ function extractPaymentIntentId(
   return null;
 }
 
+function buildRefundIdempotencyKey(paymentId: string): string {
+  return `refund_${paymentId}`;
+}
+
 async function refundPayment(paymentId: string): Promise<void> {
   if (!mongoose.Types.ObjectId.isValid(paymentId)) {
     throw new AppError(400, 'Invalid payment ID');
@@ -456,21 +460,64 @@ async function refundPayment(paymentId: string): Promise<void> {
     throw new AppError(400, 'Payment does not have a refundable Stripe payment intent');
   }
 
+  const order = await Order.findById(payment.orderId).select('_id').lean();
+  if (!order) {
+    throw new AppError(404, 'Associated order not found');
+  }
+
+  // Stripe refunds are an external side effect and cannot be rolled back by a
+  // MongoDB transaction. The deterministic idempotency key ensures retries
+  // after a failed database update return the same Stripe refund instead of
+  // creating a duplicate refund.
   try {
-    await stripe.refunds.create({
-      payment_intent: paymentIntentId,
-    });
+    await stripe.refunds.create(
+      {
+        payment_intent: paymentIntentId,
+        metadata: {
+          paymentId: payment._id.toString(),
+          orderId: payment.orderId.toString(),
+        },
+      },
+      {
+        idempotencyKey: buildRefundIdempotencyKey(payment._id.toString()),
+      },
+    );
   } catch {
     throw new AppError(503, 'Stripe refund API call failed');
   }
 
-  payment.status = 'refunded';
-  await payment.save();
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const paymentUpdate = await Payment.updateOne(
+        { _id: payment._id, status: 'paid' },
+        { $set: { status: 'refunded' } },
+        { session },
+      );
+      if (paymentUpdate.modifiedCount !== 1) {
+        throw new AppError(400, 'Payment is not in a refundable state');
+      }
 
-  await Order.updateOne(
-    { _id: payment.orderId },
-    { $set: { paymentStatus: 'refunded', status: 'refunded' } },
-  );
+      const orderUpdate = await Order.updateOne(
+        { _id: payment.orderId },
+        { $set: { paymentStatus: 'refunded', status: 'refunded' } },
+        { session },
+      );
+      if (orderUpdate.matchedCount !== 1) {
+        throw new AppError(404, 'Associated order not found');
+      }
+    });
+  } catch (error) {
+    if (error instanceof AppError) {
+      throw error;
+    }
+    throw new AppError(
+      503,
+      'Stripe refund succeeded but saving the refund status failed. Please retry.',
+    );
+  } finally {
+    await session.endSession();
+  }
 }
 
 async function getAllPayments(

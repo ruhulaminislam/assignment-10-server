@@ -200,6 +200,7 @@ async function getMyOrders(
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit)
+      .populate('buyerId', 'name email')
       .populate('sellerId', 'name email')
       .populate('listingId', 'title price images status')
       .lean(),
