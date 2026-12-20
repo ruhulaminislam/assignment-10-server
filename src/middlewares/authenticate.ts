@@ -10,6 +10,7 @@ export type SellerStatus = 'pending' | 'approved' | 'rejected' | null;
 
 export interface AuthenticatedUser {
   id: string;
+  email?: string;
   role: UserRole;
   sellerStatus: SellerStatus;
   isBanned: boolean;
@@ -18,6 +19,7 @@ export interface AuthenticatedUser {
 
 interface UserRecord {
   _id: mongoose.Types.ObjectId;
+  email?: string;
   role: UserRole;
   sellerStatus?: SellerStatus;
   isBanned?: boolean;
@@ -69,6 +71,10 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
 
     req.user = {
       id: user._id.toString(),
+      email:
+        typeof user.email === 'string' && user.email.trim()
+          ? user.email.trim()
+          : undefined,
       role: user.role,
       sellerStatus: user.sellerStatus ?? null,
       isBanned: Boolean(user.isBanned),

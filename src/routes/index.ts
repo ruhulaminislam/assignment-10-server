@@ -4,6 +4,8 @@ import { ListingRoutes } from '../modules/listings/listing.routes.js';
 import { CategoryRoutes } from '../modules/categories/category.routes.js';
 import { UserRoutes } from '../modules/users/user.routes.js';
 import { SellerApplicationRoutes } from '../modules/seller-applications/sellerApplication.routes.js';
+import { OrderRoutes } from '../modules/orders/order.routes.js';
+import { PaymentRoutes } from '../modules/payments/payment.routes.js';
 
 const router = Router();
 const moduleRoutes = [
@@ -26,6 +28,14 @@ const moduleRoutes = [
   {
     path: '/seller-applications',
     route: SellerApplicationRoutes,
+  },
+  {
+    path: '/orders',
+    route: OrderRoutes,
+  },
+  {
+    path: '/payments',
+    route: PaymentRoutes,
   },
 ];
 moduleRoutes.forEach((route) => {

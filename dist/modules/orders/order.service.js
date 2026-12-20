@@ -1,0 +1,270 @@
+import mongoose from 'mongoose';
+import AppError from '../../errors/AppError.js';
+import { Listing } from '../listings/listing.model.js';
+import { User } from '../users/user.model.js';
+import { ORDER_PAYMENT_STATUSES, ORDER_STATUSES, } from './order.interface.js';
+import { Order } from './order.model.js';
+const DEFAULT_PAGE = 1;
+const DEFAULT_LIMIT = 10;
+const MAX_LIMIT = 50;
+function parsePagination(query) {
+    const page = typeof query.page === 'number' && Number.isFinite(query.page) && query.page > 0
+        ? Math.floor(query.page)
+        : DEFAULT_PAGE;
+    const rawLimit = typeof query.limit === 'number' &&
+        Number.isFinite(query.limit) &&
+        query.limit > 0
+        ? Math.floor(query.limit)
+        : DEFAULT_LIMIT;
+    const limit = Math.min(rawLimit, MAX_LIMIT);
+    return { page, limit, skip: (page - 1) * limit };
+}
+/**
+ * Creates a new order using the authoritative listing price and seller from MongoDB.
+ */
+async function createOrder(buyerId, payload) {
+    if (!mongoose.Types.ObjectId.isValid(payload.listingId)) {
+        throw new AppError(400, 'Invalid listing ID');
+    }
+    if (!mongoose.Types.ObjectId.isValid(buyerId)) {
+        throw new AppError(401, 'Invalid authenticated buyer ID');
+    }
+    const listing = await Listing.findById(payload.listingId).lean();
+    if (!listing) {
+        throw new AppError(404, 'Listing not found');
+    }
+    if (listing.status !== 'approved' && listing.status !== 'active') {
+        throw new AppError(400, 'Listing is not available for purchase');
+    }
+    if (listing.sellerId.toString() === buyerId) {
+        throw new AppError(403, 'Sellers cannot purchase their own listings');
+    }
+    if (!Number.isFinite(listing.price) || listing.price <= 0) {
+        throw new AppError(400, 'Listing has an invalid price');
+    }
+    const order = await Order.create({
+        buyerId: new mongoose.Types.ObjectId(buyerId),
+        sellerId: listing.sellerId,
+        listingId: listing._id,
+        amount: listing.price,
+        status: 'pending',
+        paymentStatus: 'unpaid',
+        shippingAddress: {
+            line1: payload.shippingAddress.line1.trim(),
+            city: payload.shippingAddress.city.trim(),
+            country: payload.shippingAddress.country.trim(),
+        },
+    });
+    return order.toObject();
+}
+async function getAllOrders(query) {
+    const { page, limit, skip } = parsePagination(query);
+    const filter = {};
+    if (query.status) {
+        if (!ORDER_STATUSES.includes(query.status)) {
+            throw new AppError(400, 'Invalid order status filter');
+        }
+        filter.status = query.status;
+    }
+    if (query.paymentStatus) {
+        if (!ORDER_PAYMENT_STATUSES.includes(query.paymentStatus)) {
+            throw new AppError(400, 'Invalid payment status filter');
+        }
+        filter.paymentStatus = query.paymentStatus;
+    }
+    if (query.from || query.to) {
+        const createdAtFilter = {};
+        if (query.from) {
+            const fromDate = new Date(query.from);
+            if (Number.isNaN(fromDate.getTime())) {
+                throw new AppError(400, 'Invalid from date');
+            }
+            createdAtFilter.$gte = fromDate;
+        }
+        if (query.to) {
+            const toDate = new Date(query.to);
+            if (Number.isNaN(toDate.getTime())) {
+                throw new AppError(400, 'Invalid to date');
+            }
+            createdAtFilter.$lte = toDate;
+        }
+        filter.createdAt = createdAtFilter;
+    }
+    const trimmedSearch = query.search?.trim();
+    if (trimmedSearch) {
+        const orConditions = [];
+        if (mongoose.Types.ObjectId.isValid(trimmedSearch)) {
+            orConditions.push({ _id: new mongoose.Types.ObjectId(trimmedSearch) });
+        }
+        const escaped = trimmedSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const regex = new RegExp(escaped, 'i');
+        const matchingUsers = await User.find({
+            $or: [{ name: regex }, { email: regex }],
+        })
+            .select('_id')
+            .lean();
+        if (matchingUsers.length > 0) {
+            const userIds = matchingUsers.map((u) => u._id);
+            orConditions.push({ buyerId: { $in: userIds } }, { sellerId: { $in: userIds } });
+        }
+        if (orConditions.length === 0) {
+            return { orders: [], total: 0, page, totalPages: 0 };
+        }
+        filter.$or = orConditions;
+    }
+    const [orders, total] = await Promise.all([
+        Order.find(filter)
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(limit)
+            .populate('buyerId', 'name email')
+            .populate('sellerId', 'name email')
+            .populate('listingId', 'title price images status')
+            .lean(),
+        Order.countDocuments(filter),
+    ]);
+    return {
+        orders,
+        total,
+        page,
+        totalPages: Math.ceil(total / limit),
+    };
+}
+async function getMyOrders(buyerId, query) {
+    if (!mongoose.Types.ObjectId.isValid(buyerId)) {
+        throw new AppError(401, 'Invalid authenticated user ID');
+    }
+    const { page, limit, skip } = parsePagination(query);
+    const filter = {
+        buyerId: new mongoose.Types.ObjectId(buyerId),
+    };
+    if (query.status) {
+        if (!ORDER_STATUSES.includes(query.status)) {
+            throw new AppError(400, 'Invalid order status filter');
+        }
+        filter.status = query.status;
+    }
+    const [orders, total] = await Promise.all([
+        Order.find(filter)
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(limit)
+            .populate('sellerId', 'name email')
+            .populate('listingId', 'title price images status')
+            .lean(),
+        Order.countDocuments(filter),
+    ]);
+    return {
+        orders,
+        total,
+        page,
+        totalPages: Math.ceil(total / limit),
+    };
+}
+async function getSellerOrders(sellerId, query) {
+    if (!mongoose.Types.ObjectId.isValid(sellerId)) {
+        throw new AppError(401, 'Invalid authenticated seller ID');
+    }
+    const { page, limit, skip } = parsePagination(query);
+    const filter = {
+        sellerId: new mongoose.Types.ObjectId(sellerId),
+    };
+    if (query.status) {
+        if (!ORDER_STATUSES.includes(query.status)) {
+            throw new AppError(400, 'Invalid order status filter');
+        }
+        filter.status = query.status;
+    }
+    const [orders, total] = await Promise.all([
+        Order.find(filter)
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(limit)
+            .populate('buyerId', 'name email')
+            .populate('listingId', 'title price images status')
+            .lean(),
+        Order.countDocuments(filter),
+    ]);
+    return {
+        orders,
+        total,
+        page,
+        totalPages: Math.ceil(total / limit),
+    };
+}
+async function getOrderById(orderId, user) {
+    if (!mongoose.Types.ObjectId.isValid(orderId)) {
+        throw new AppError(400, 'Invalid order ID');
+    }
+    const order = await Order.findById(orderId)
+        .populate('buyerId', 'name email')
+        .populate('sellerId', 'name email')
+        .populate('listingId', 'title price images status condition location')
+        .lean();
+    if (!order) {
+        throw new AppError(404, 'Order not found');
+    }
+    const buyerObjId = order.buyerId && typeof order.buyerId === 'object' && '_id' in order.buyerId
+        ? order.buyerId._id.toString()
+        : String(order.buyerId);
+    const sellerObjId = order.sellerId &&
+        typeof order.sellerId === 'object' &&
+        '_id' in order.sellerId
+        ? order.sellerId._id.toString()
+        : String(order.sellerId);
+    const isAuthorized = user.role === 'admin' || buyerObjId === user.id || sellerObjId === user.id;
+    if (!isAuthorized) {
+        throw new AppError(403, 'Not authorized to view this order');
+    }
+    return order;
+}
+async function updateOrderStatus(orderId, user, nextStatus) {
+    if (!mongoose.Types.ObjectId.isValid(orderId)) {
+        throw new AppError(400, 'Invalid order ID');
+    }
+    const order = await Order.findById(orderId);
+    if (!order) {
+        throw new AppError(404, 'Order not found');
+    }
+    if (nextStatus === 'shipped') {
+        if (user.role !== 'seller' || user.sellerStatus !== 'approved') {
+            throw new AppError(403, 'Only approved sellers can mark orders as shipped');
+        }
+        if (order.sellerId.toString() !== user.id) {
+            throw new AppError(403, 'Not authorized to ship this order');
+        }
+        if (order.status !== 'confirmed') {
+            throw new AppError(400, 'Order must be confirmed before it can be marked as shipped');
+        }
+    }
+    else if (nextStatus === 'delivered') {
+        if (order.buyerId.toString() !== user.id) {
+            throw new AppError(403, 'Only the buyer of this order can mark it as delivered');
+        }
+        if (order.status !== 'shipped') {
+            throw new AppError(400, 'Order must be shipped before it can be marked as delivered');
+        }
+    }
+    else if (nextStatus === 'cancelled') {
+        if (user.role !== 'admin') {
+            throw new AppError(403, 'Only admins can cancel orders');
+        }
+        if (order.status !== 'pending' && order.status !== 'confirmed') {
+            throw new AppError(400, 'Only pending or confirmed orders can be cancelled');
+        }
+    }
+    else {
+        throw new AppError(400, 'Invalid order status transition');
+    }
+    order.status = nextStatus;
+    await order.save();
+    return order.toObject();
+}
+export const orderService = {
+    createOrder,
+    getAllOrders,
+    getMyOrders,
+    getSellerOrders,
+    getOrderById,
+    updateOrderStatus,
+};

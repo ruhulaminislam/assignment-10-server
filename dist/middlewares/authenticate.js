@@ -36,6 +36,9 @@ export const authenticate = async (req, _res, next) => {
         }
         req.user = {
             id: user._id.toString(),
+            email: typeof user.email === 'string' && user.email.trim()
+                ? user.email.trim()
+                : undefined,
             role: user.role,
             sellerStatus: user.sellerStatus ?? null,
             isBanned: Boolean(user.isBanned),
