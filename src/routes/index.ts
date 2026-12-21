@@ -7,6 +7,7 @@ import { SellerApplicationRoutes } from '../modules/seller-applications/sellerAp
 import { OrderRoutes } from '../modules/orders/order.routes.js';
 import { PaymentRoutes } from '../modules/payments/payment.routes.js';
 import { ReviewRoutes } from '../modules/reviews/review.routes.js';
+import { AssistantRoutes } from '../modules/assistant/assistant.routes.js';
 
 const router = Router();
 const moduleRoutes = [
@@ -41,6 +42,10 @@ const moduleRoutes = [
   {
     path: '/reviews',
     route: ReviewRoutes,
+  },
+  {
+    path: '/assistant',
+    route: AssistantRoutes,
   },
 ];
 moduleRoutes.forEach((route) => {
