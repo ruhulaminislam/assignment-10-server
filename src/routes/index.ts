@@ -7,6 +7,7 @@ import { SellerApplicationRoutes } from '../modules/seller-applications/sellerAp
 import { OrderRoutes } from '../modules/orders/order.routes.js';
 import { PaymentRoutes } from '../modules/payments/payment.routes.js';
 import { ReviewRoutes } from '../modules/reviews/review.routes.js';
+import { WishlistRoutes } from '../modules/wishlist/wishlist.routes.js';
 import { AssistantRoutes } from '../modules/assistant/assistant.routes.js';
 
 const router = Router();
@@ -42,6 +43,10 @@ const moduleRoutes = [
   {
     path: '/reviews',
     route: ReviewRoutes,
+  },
+  {
+    path: '/wishlist',
+    route: WishlistRoutes,
   },
   {
     path: '/assistant',

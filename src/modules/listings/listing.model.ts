@@ -22,7 +22,12 @@ const listingSchema = new Schema<IListing>(
         message: 'Price must be greater than 0',
       },
     },
-    categoryId: { type: Schema.Types.ObjectId, required: true, index: true },
+    categoryId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Category',
+      required: true,
+      index: true,
+    },
     condition: {
       type: String,
       enum: LISTING_CONDITIONS,

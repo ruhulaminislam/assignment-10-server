@@ -235,7 +235,13 @@ const searchListings = async (context) => {
     if (!context.query) {
         return [];
     }
-    if (context.keywords) {
+    // If category is matched, don't also apply keyword search
+    // The category filter is already specific enough
+    if (context.query.category && context.keywords) {
+        // Category match is sufficient - don't add redundant search
+        delete context.query.search;
+    }
+    else if (context.keywords) {
         context.query.search = context.keywords;
     }
     // Debug logging
