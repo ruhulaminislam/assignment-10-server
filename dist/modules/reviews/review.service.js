@@ -111,10 +111,128 @@ async function deleteReview(reviewId) {
         throw new AppError(404, 'Review not found');
     }
 }
+async function getPublicTestimonials(query) {
+    const { page, limit, skip } = parsePagination(query);
+    // Fetch reviews with order status check to only get delivered orders
+    // and populate reviewer, seller, and listing data
+    const [reviews, total] = await Promise.all([
+        Review.aggregate([
+            // Join with Order to check status
+            {
+                $lookup: {
+                    from: 'orders',
+                    localField: 'orderId',
+                    foreignField: '_id',
+                    as: 'order',
+                },
+            },
+            // Filter for delivered orders only
+            {
+                $match: {
+                    'order.status': 'delivered',
+                },
+            },
+            // Join with User for reviewer info
+            {
+                $lookup: {
+                    from: 'user',
+                    localField: 'reviewerId',
+                    foreignField: '_id',
+                    as: 'reviewer',
+                },
+            },
+            // Join with User for seller info
+            {
+                $lookup: {
+                    from: 'user',
+                    localField: 'sellerId',
+                    foreignField: '_id',
+                    as: 'seller',
+                },
+            },
+            // Join with Listing for listing info
+            {
+                $lookup: {
+                    from: 'listings',
+                    localField: 'listingId',
+                    foreignField: '_id',
+                    as: 'listing',
+                },
+            },
+            // Sort by most recent first
+            {
+                $sort: { createdAt: -1 },
+            },
+            // Project only safe public fields
+            {
+                $project: {
+                    _id: 1,
+                    orderId: 1,
+                    rating: 1,
+                    comment: 1,
+                    createdAt: 1,
+                    'reviewer.name': 1,
+                    'reviewer.profileImage': 1,
+                    'seller.name': 1,
+                    'listing.title': 1,
+                    'listing.images': 1,
+                },
+            },
+            // Skip and limit for pagination
+            { $skip: skip },
+            { $limit: limit },
+        ]),
+        // Count total reviews for delivered orders
+        Review.aggregate([
+            {
+                $lookup: {
+                    from: 'orders',
+                    localField: 'orderId',
+                    foreignField: '_id',
+                    as: 'order',
+                },
+            },
+            {
+                $match: {
+                    'order.status': 'delivered',
+                },
+            },
+            {
+                $count: 'total',
+            },
+        ]),
+    ]);
+    const totalCount = total.length > 0 ? total[0].total : 0;
+    return {
+        reviews: reviews.map((review) => ({
+            _id: review._id,
+            orderId: review.orderId,
+            rating: review.rating,
+            comment: review.comment,
+            createdAt: review.createdAt,
+            isVerifiedPurchase: true, // All returned reviews are from delivered orders
+            reviewer: {
+                name: review.reviewer[0]?.name ?? 'Anonymous',
+                profileImage: review.reviewer[0]?.profileImage ?? null,
+            },
+            seller: {
+                name: review.seller[0]?.name ?? 'Anonymous',
+            },
+            listing: {
+                title: review.listing[0]?.title ?? 'Product',
+                image: review.listing[0]?.images?.[0] ?? null,
+            },
+        })),
+        total: totalCount,
+        page,
+        totalPages: Math.ceil(totalCount / limit),
+    };
+}
 export const reviewService = {
     submitReview,
     getMyReviews,
     getSellerReviews,
     getAllReviews,
     deleteReview,
+    getPublicTestimonials,
 };

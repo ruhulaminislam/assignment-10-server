@@ -105,10 +105,23 @@ const deleteReview: RequestHandler = catchAsync(async (req, res) => {
   });
 });
 
+const getPublicTestimonials: RequestHandler = catchAsync(async (req, res) => {
+  const result = await reviewService.getPublicTestimonials({
+    page: parseOptionalNumber(req.query.page),
+    limit: parseOptionalNumber(req.query.limit),
+  });
+
+  res.status(200).json({
+    success: true,
+    data: result,
+  });
+});
+
 export const reviewController = {
   submitReview,
   getMyReviews,
   getSellerReviews,
   getAllReviews,
   deleteReview,
+  getPublicTestimonials,
 };

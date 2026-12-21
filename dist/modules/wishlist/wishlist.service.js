@@ -1,16 +1,26 @@
 import mongoose from 'mongoose';
 import AppError from '../../errors/AppError.js';
+import '../categories/category.model.js';
 import { Listing } from '../listings/listing.model.js';
 import { User } from '../users/user.model.js';
-const toWishlistItem = (listing) => ({
-    _id: listing._id.toString(),
-    title: listing.title,
-    price: listing.price,
-    images: listing.images,
-    condition: listing.condition,
-    location: listing.location,
-    status: listing.status,
-});
+const toWishlistItem = (listing) => {
+    const category = listing.categoryId;
+    const categoryName = category && typeof category === 'object' && 'name' in category
+        ? typeof category.name === 'string'
+            ? category.name
+            : null
+        : null;
+    return {
+        _id: listing._id.toString(),
+        title: listing.title,
+        price: listing.price,
+        images: listing.images,
+        condition: listing.condition,
+        location: listing.location,
+        status: listing.status,
+        category: categoryName,
+    };
+};
 const getWishlist = async (userId) => {
     if (!mongoose.Types.ObjectId.isValid(userId)) {
         throw new AppError(401, 'Invalid authenticated user ID');
@@ -25,7 +35,8 @@ const getWishlist = async (userId) => {
     }
     const objectIds = wishlistIds.map((id) => new mongoose.Types.ObjectId(id));
     const listings = await Listing.find({ _id: { $in: objectIds } })
-        .select('title price images condition location status')
+        .select('title price images condition location status categoryId')
+        .populate('categoryId', 'name')
         .lean();
     const byId = new Map(listings.map((listing) => [listing._id.toString(), listing]));
     // Preserve the stored wishlist order; listings that no longer exist are omitted.
