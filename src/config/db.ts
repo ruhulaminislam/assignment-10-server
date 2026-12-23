@@ -5,19 +5,44 @@ import { Order } from '../modules/orders/order.model.js';
 import { Payment } from '../modules/payments/payment.model.js';
 import { Review } from '../modules/reviews/review.model.js';
 
-const connectDB = async (): Promise<void> => {
-  try {
-    await mongoose.connect(env.DATABASE_URL);
-    await Promise.all([
-      Listing.init(),
-      Order.init(),
-      Payment.init(),
-      Review.init(),
-    ]);
-    console.log('MongoDB connected successfully');
-  } catch (error) {
-    console.error('MongoDB connection failed:', error);
-    throw error;
+let connectionPromise: Promise<typeof mongoose> | null = null;
+let modelsInitialized = false;
+
+const initializeModels = async (): Promise<void> => {
+  if (modelsInitialized) {
+    return;
   }
+  await Promise.all([
+    Listing.init(),
+    Order.init(),
+    Payment.init(),
+    Review.init(),
+  ]);
+  modelsInitialized = true;
 };
+
+const connectDB = async (): Promise<void> => {
+  if (mongoose.connection.readyState === 1) {
+    await initializeModels();
+    return;
+  }
+
+  if (!connectionPromise) {
+    connectionPromise = mongoose
+      .connect(env.DATABASE_URL)
+      .then(async (connection) => {
+        await initializeModels();
+        console.log('MongoDB connected successfully');
+        return connection;
+      })
+      .catch((error) => {
+        connectionPromise = null;
+        console.error('MongoDB connection failed:', error);
+        throw error;
+      });
+  }
+
+  await connectionPromise;
+};
+
 export default connectDB;

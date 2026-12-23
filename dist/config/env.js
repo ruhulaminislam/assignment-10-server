@@ -4,7 +4,7 @@ dotenv.config();
 const env = {
     PORT: Number(process.env.PORT) || 5000,
     NODE_ENV: process.env.NODE_ENV || 'development',
-    DATABASE_URL: process.env.DATABASE_URL || '',
+    DATABASE_URL: getEnv('DATABASE_URL'),
     BETTER_AUTH_URL: getEnv('BETTER_AUTH_URL'),
     STRIPE_SECRET_KEY: getEnv('STRIPE_SECRET_KEY'),
     STRIPE_WEBHOOK_SECRET: getEnv('STRIPE_WEBHOOK_SECRET'),
