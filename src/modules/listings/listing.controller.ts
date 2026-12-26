@@ -150,6 +150,37 @@ export const getMyListings: RequestHandler = catchAsync(async (req, res) => {
   });
 });
 
+export const getSellerListings: RequestHandler = catchAsync(async (req, res) => {
+  const sellerId = req.params.sellerId;
+  if (!sellerId || typeof sellerId !== 'string') {
+    throw new AppError(400, 'Invalid seller ID');
+  }
+
+  const query = req.query as Record<string, unknown>;
+
+  const statusRaw = parseOptionalString(query.status);
+  if (
+    statusRaw !== undefined &&
+    !LISTING_STATUSES.includes(statusRaw as ListingStatus)
+  ) {
+    throw new AppError(400, 'Invalid status value');
+  }
+
+  const sellerQuery: ListingMyQuery = {
+    status: statusRaw as ListingStatus | undefined,
+    page: parsePositiveInt(query.page, 1),
+    limit: Math.min(50, parsePositiveInt(query.limit, 10)),
+  };
+
+  const result = await listingService.getSellerListings(sellerId, sellerQuery);
+
+  res.status(200).json({
+    success: true,
+    message: 'Listings retrieved successfully',
+    data: result,
+  });
+});
+
 export const createListing: RequestHandler = catchAsync(async (req, res) => {
   if (!req.user) {
     throw new AppError(401, 'Not authenticated');

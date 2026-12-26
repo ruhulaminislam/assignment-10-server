@@ -162,10 +162,7 @@ async function getMyOrders(buyerId, query) {
         totalPages: Math.ceil(total / limit),
     };
 }
-async function getSellerOrders(sellerId, query) {
-    if (!mongoose.Types.ObjectId.isValid(sellerId)) {
-        throw new AppError(401, 'Invalid authenticated seller ID');
-    }
+async function querySellerOrders(sellerId, query) {
     const { page, limit, skip } = parsePagination(query);
     const filter = {
         sellerId: new mongoose.Types.ObjectId(sellerId),
@@ -192,6 +189,24 @@ async function getSellerOrders(sellerId, query) {
         page,
         totalPages: Math.ceil(total / limit),
     };
+}
+async function getSellerOrders(sellerId, query) {
+    if (!mongoose.Types.ObjectId.isValid(sellerId)) {
+        throw new AppError(401, 'Invalid authenticated seller ID');
+    }
+    return querySellerOrders(sellerId, query);
+}
+async function getSellerSales(sellerId, query) {
+    if (!mongoose.Types.ObjectId.isValid(sellerId)) {
+        throw new AppError(400, 'Invalid seller ID');
+    }
+    const seller = await User.findById(sellerId)
+        .select('role')
+        .lean();
+    if (!seller || seller.role !== 'seller') {
+        throw new AppError(404, 'Seller not found');
+    }
+    return querySellerOrders(sellerId, query);
 }
 async function getOrderById(orderId, user) {
     if (!mongoose.Types.ObjectId.isValid(orderId)) {
@@ -266,6 +281,7 @@ export const orderService = {
     getAllOrders,
     getMyOrders,
     getSellerOrders,
+    getSellerSales,
     getOrderById,
     updateOrderStatus,
 };

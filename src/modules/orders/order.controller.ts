@@ -131,6 +131,27 @@ const getSellerOrders: RequestHandler = catchAsync(async (req, res) => {
   });
 });
 
+const getSellerSales: RequestHandler = catchAsync(async (req, res) => {
+  const sellerId = req.params.sellerId;
+  if (!sellerId || typeof sellerId !== 'string') {
+    throw new AppError(400, 'Invalid seller ID');
+  }
+
+  const result = await orderService.getSellerSales(sellerId, {
+    status:
+      typeof req.query.status === 'string'
+        ? (req.query.status as OrderStatus)
+        : undefined,
+    page: parseOptionalNumber(req.query.page),
+    limit: parseOptionalNumber(req.query.limit),
+  });
+
+  res.status(200).json({
+    success: true,
+    data: result,
+  });
+});
+
 const getOrderById: RequestHandler = catchAsync(async (req, res) => {
   if (!req.user) {
     throw new AppError(401, 'Authentication required');
@@ -181,6 +202,7 @@ export const orderController = {
   getAllOrders,
   getMyOrders,
   getSellerOrders,
+  getSellerSales,
   getOrderById,
   updateOrderStatus,
 };

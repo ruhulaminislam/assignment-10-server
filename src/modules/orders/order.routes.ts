@@ -14,6 +14,12 @@ router.get(
   authorize('seller'),
   orderController.getSellerOrders,
 );
+router.get(
+  '/seller/:sellerId',
+  authenticate,
+  authorize('admin'),
+  orderController.getSellerSales,
+);
 router.get('/:id', authenticate, orderController.getOrderById);
 router.patch('/:id/status', authenticate, orderController.updateOrderStatus);
 

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Listing } from './listing.model.js';
 import { Category } from '../categories/category.model.js';
+import { User } from '../users/user.model.js';
 import AppError from '../../errors/AppError.js';
 import { LISTING_CONDITIONS, LISTING_SORTS, LISTING_STATUSES, } from './listing.interface.js';
 const PUBLIC_STATUSES = ['approved', 'active'];
@@ -178,10 +179,7 @@ const getAdminListings = async (query) => {
     const sort = SORT_MAP[query.sort ?? 'newest'];
     return runPaginatedAggregation(filter, sort, query.page, query.limit);
 };
-const getMyListings = async (sellerId, query) => {
-    if (!mongoose.Types.ObjectId.isValid(sellerId)) {
-        throw new AppError(401, 'Invalid authenticated seller id');
-    }
+const querySellerListings = async (sellerId, query) => {
     const filter = {
         sellerId: new mongoose.Types.ObjectId(sellerId),
     };
@@ -212,6 +210,24 @@ const getMyListings = async (sellerId, query) => {
         page: query.page,
         totalPages: Math.ceil(total / query.limit),
     };
+};
+const getMyListings = async (sellerId, query) => {
+    if (!mongoose.Types.ObjectId.isValid(sellerId)) {
+        throw new AppError(401, 'Invalid authenticated seller id');
+    }
+    return querySellerListings(sellerId, query);
+};
+const getSellerListings = async (sellerId, query) => {
+    if (!mongoose.Types.ObjectId.isValid(sellerId)) {
+        throw new AppError(400, 'Invalid seller ID');
+    }
+    const seller = await User.findById(sellerId)
+        .select('role')
+        .lean();
+    if (!seller || seller.role !== 'seller') {
+        throw new AppError(404, 'Seller not found');
+    }
+    return querySellerListings(sellerId, query);
 };
 const createListing = async (payload, sellerId) => {
     if (!mongoose.Types.ObjectId.isValid(payload.categoryId)) {
@@ -451,6 +467,7 @@ export const listingService = {
     getFeaturedListings,
     getAdminListings,
     getMyListings,
+    getSellerListings,
     createListing,
     updateListing,
     updateListingStatus,

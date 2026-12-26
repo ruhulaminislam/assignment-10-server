@@ -7,6 +7,7 @@ import {
   getMyListings,
   getPublicListings,
   getAdminListings,
+  getSellerListings,
   getListingById,
   updateListing,
   updateListingStatus,
@@ -27,6 +28,15 @@ router.get('/my', authenticate, authorize('role:seller'), getMyListings);
 // Admin-only route — returns all listings regardless of status.
 // Static route must be registered before the dynamic "/:id" route.
 router.get('/admin', authenticate, authorize('role:admin'), getAdminListings);
+
+// Admin-only seller listings route — returns all listings for a specific seller.
+// Static route must be registered before the dynamic "/:id" route.
+router.get(
+  '/seller/:sellerId',
+  authenticate,
+  authorize('role:admin'),
+  getSellerListings,
+);
 
 // Dynamic route must be registered AFTER static routes to prevent path capture
 router.get('/:id', getListingById);

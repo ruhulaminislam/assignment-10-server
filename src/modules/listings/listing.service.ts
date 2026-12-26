@@ -1,6 +1,7 @@
 import mongoose, { type PipelineStage } from 'mongoose';
 import { Listing } from './listing.model.js';
 import { Category } from '../categories/category.model.js';
+import { User } from '../users/user.model.js';
 import AppError from '../../errors/AppError.js';
 import type { UserRole } from '../../middlewares/authenticate.js';
 import type {
@@ -271,14 +272,10 @@ const getAdminListings = async (
   return runPaginatedAggregation(filter, sort, query.page, query.limit);
 };
 
-const getMyListings = async (
+const querySellerListings = async (
   sellerId: string,
   query: ListingMyQuery,
 ): Promise<PublicListingsResult> => {
-  if (!mongoose.Types.ObjectId.isValid(sellerId)) {
-    throw new AppError(401, 'Invalid authenticated seller id');
-  }
-
   const filter: ListingFilter = {
     sellerId: new mongoose.Types.ObjectId(sellerId),
   };
@@ -314,6 +311,35 @@ const getMyListings = async (
     page: query.page,
     totalPages: Math.ceil(total / query.limit),
   };
+};
+
+const getMyListings = async (
+  sellerId: string,
+  query: ListingMyQuery,
+): Promise<PublicListingsResult> => {
+  if (!mongoose.Types.ObjectId.isValid(sellerId)) {
+    throw new AppError(401, 'Invalid authenticated seller id');
+  }
+
+  return querySellerListings(sellerId, query);
+};
+
+const getSellerListings = async (
+  sellerId: string,
+  query: ListingMyQuery,
+): Promise<PublicListingsResult> => {
+  if (!mongoose.Types.ObjectId.isValid(sellerId)) {
+    throw new AppError(400, 'Invalid seller ID');
+  }
+
+  const seller = await User.findById(sellerId)
+    .select('role')
+    .lean<{ role?: string }>();
+  if (!seller || seller.role !== 'seller') {
+    throw new AppError(404, 'Seller not found');
+  }
+
+  return querySellerListings(sellerId, query);
 };
 
 const createListing = async (
@@ -627,6 +653,7 @@ export const listingService = {
   getFeaturedListings,
   getAdminListings,
   getMyListings,
+  getSellerListings,
   createListing,
   updateListing,
   updateListingStatus,
