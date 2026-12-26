@@ -2,6 +2,7 @@ import mongoose, { type PipelineStage } from 'mongoose';
 import { Listing } from './listing.model.js';
 import { Category } from '../categories/category.model.js';
 import { User } from '../users/user.model.js';
+import { notificationService } from '../notifications/notification.service.js';
 import AppError from '../../errors/AppError.js';
 import type { UserRole } from '../../middlewares/authenticate.js';
 import type {
@@ -613,6 +614,20 @@ const updateListingStatus = async (
   if (!joined) {
     throw new AppError(404, 'Listing not found');
   }
+
+  const isApproved = status === 'approved' || status === 'active';
+  await notificationService.safeCreateNotification({
+    recipientId: listing.sellerId.toString(),
+    type: isApproved ? 'listing_approved' : 'listing_rejected',
+    title: isApproved ? 'Listing approved' : 'Listing rejected',
+    message: isApproved
+      ? `Your listing "${listing.title}" has been approved.`
+      : `Your listing "${listing.title}" has been rejected.`,
+    metadata: {
+      listingId: listing._id.toString(),
+      status,
+    },
+  });
 
   return toPublicListing(joined);
 };

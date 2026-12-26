@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { SellerApplication } from './sellerApplication.model.js';
 import AppError from '../../errors/AppError.js';
+import { notificationService } from '../notifications/notification.service.js';
 const toPublicSellerApplication = (doc) => ({
     _id: doc._id.toString(),
     userId: doc.userId.toString(),
@@ -174,6 +175,7 @@ const reviewApplication = async (applicationId, adminId, status) => {
     if (!application) {
         throw new AppError(404, 'Application not found');
     }
+    const previousStatus = application.status;
     // Start a session for transaction
     const session = await mongoose.startSession();
     session.startTransaction();
@@ -206,6 +208,26 @@ const reviewApplication = async (applicationId, adminId, status) => {
             throw new AppError(404, 'User not found');
         }
         await session.commitTransaction();
+        // Skip duplicate notifications when the application status did not change.
+        if (previousStatus !== status) {
+            const isApproved = status === 'approved';
+            await notificationService.safeCreateNotification({
+                recipientId: application.userId.toString(),
+                type: isApproved
+                    ? 'seller_application_approved'
+                    : 'seller_application_rejected',
+                title: isApproved
+                    ? 'Seller application approved'
+                    : 'Seller application rejected',
+                message: isApproved
+                    ? 'Your seller application has been approved. You can now start selling on Bechedaw.'
+                    : 'Your seller application has been rejected.',
+                metadata: {
+                    applicationId: application._id.toString(),
+                    status,
+                },
+            });
+        }
         return toPublicSellerApplication(application.toObject());
     }
     catch (error) {

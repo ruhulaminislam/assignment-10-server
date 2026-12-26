@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import AppError from '../../errors/AppError.js';
 import { Listing } from '../listings/listing.model.js';
 import { User } from '../users/user.model.js';
+import { notificationService } from '../notifications/notification.service.js';
 import { ORDER_PAYMENT_STATUSES, ORDER_STATUSES, } from './order.interface.js';
 import { Order } from './order.model.js';
 const DEFAULT_PAGE = 1;
@@ -54,6 +55,18 @@ async function createOrder(buyerId, payload) {
             city: payload.shippingAddress.city.trim(),
             country: payload.shippingAddress.country.trim(),
         },
+    });
+    await notificationService.safeCreateNotification({
+        recipientId: listing.sellerId.toString(),
+        type: 'order_placed',
+        title: 'New order placed',
+        message: `You have a new order for "${listing.title}".`,
+        metadata: {
+            orderId: order._id.toString(),
+            listingId: listing._id.toString(),
+            amount: listing.price,
+        },
+        dedupeKey: `order-placed:${order._id.toString()}`,
     });
     return order.toObject();
 }

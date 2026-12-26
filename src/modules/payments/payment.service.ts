@@ -6,6 +6,7 @@ import AppError from '../../errors/AppError.js';
 import type { AuthenticatedUser } from '../../middlewares/authenticate.js';
 import { Listing } from '../listings/listing.model.js';
 import { Order } from '../orders/order.model.js';
+import { notificationService } from '../notifications/notification.service.js';
 import {
   PAYMENT_STATUSES,
   type CheckoutSessionStatusResult,
@@ -266,6 +267,19 @@ async function handleCheckoutSessionCompleted(
     { _id: existingOrder.listingId, status: { $in: ['approved', 'active'] } },
     { $set: { status: 'sold' } },
   );
+
+  await notificationService.safeCreateNotification({
+    recipientId: existingOrder.buyerId.toString(),
+    type: 'payment_success',
+    title: 'Payment successful',
+    message: `Your payment of ৳${existingOrder.amount.toLocaleString('en-BD')} was successful and your order is now confirmed.`,
+    metadata: {
+      orderId: orderId.toString(),
+      listingId: existingOrder.listingId.toString(),
+      transactionId,
+    },
+    dedupeKey: `payment-success:${orderId.toString()}`,
+  });
 
   return {
     received: true,

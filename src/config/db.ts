@@ -4,6 +4,7 @@ import { Listing } from '../modules/listings/listing.model.js';
 import { Order } from '../modules/orders/order.model.js';
 import { Payment } from '../modules/payments/payment.model.js';
 import { Review } from '../modules/reviews/review.model.js';
+import { Notification } from '../modules/notifications/notification.model.js';
 
 let connectionPromise: Promise<typeof mongoose> | null = null;
 let modelsInitialized = false;
@@ -17,6 +18,7 @@ const initializeModels = async (): Promise<void> => {
     Order.init(),
     Payment.init(),
     Review.init(),
+    Notification.init(),
   ]);
   modelsInitialized = true;
 };

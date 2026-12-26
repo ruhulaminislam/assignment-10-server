@@ -10,6 +10,7 @@ import { ReviewRoutes } from '../modules/reviews/review.routes.js';
 import { WishlistRoutes } from '../modules/wishlist/wishlist.routes.js';
 import { AssistantRoutes } from '../modules/assistant/assistant.routes.js';
 import { AnalyticsRoutes } from '../modules/analytics/analytics.routes.js';
+import { NotificationRoutes } from '../modules/notifications/notification.routes.js';
 
 const router = Router();
 const moduleRoutes = [
@@ -56,6 +57,10 @@ const moduleRoutes = [
   {
     path: '/analytics',
     route: AnalyticsRoutes,
+  },
+  {
+    path: '/notifications',
+    route: NotificationRoutes,
   },
 ];
 moduleRoutes.forEach((route) => {
