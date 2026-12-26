@@ -112,6 +112,7 @@ const getApplicationsList = async (
     _id: mongoose.Types.ObjectId;
     name: string;
     email: string;
+    isBanned?: boolean;
   }
 
   interface AggregatedApplication extends ISellerApplication {
@@ -168,6 +169,7 @@ const getApplicationsList = async (
                   _id: '$$user._id',
                   name: '$$user.name',
                   email: '$$user.email',
+                  isBanned: '$$user.isBanned',
                 },
               },
             },
@@ -196,6 +198,7 @@ const getApplicationsList = async (
       _id: doc.applicant._id.toString(),
       name: doc.applicant.name,
       email: doc.applicant.email,
+      isBanned: Boolean(doc.applicant.isBanned),
     },
   }));
 

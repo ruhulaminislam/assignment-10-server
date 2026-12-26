@@ -49,6 +49,7 @@ export interface AdminSellerApplication extends PublicSellerApplication {
     _id: string;
     name: string;
     email: string;
+    isBanned: boolean;
   };
 }
 
