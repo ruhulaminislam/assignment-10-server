@@ -155,6 +155,15 @@ const getPublicListings = async (query) => {
     const sort = SORT_MAP[query.sort ?? 'newest'];
     return runPaginatedAggregation(filter, sort, query.page, query.limit);
 };
+const getFeaturedListings = async () => {
+    const pipeline = [
+        { $match: { isFeatured: true, status: 'approved' } },
+        ...JOIN_STAGES,
+        { $sort: { createdAt: -1 } },
+    ];
+    const listings = await Listing.aggregate(pipeline);
+    return listings.map(toPublicListing);
+};
 const getAdminListings = async (query) => {
     if (query.sort !== undefined && !LISTING_SORTS.includes(query.sort)) {
         throw new AppError(400, 'Invalid sort value');
@@ -439,6 +448,7 @@ const toggleListingFeature = async (listingId, isFeatured) => {
 };
 export const listingService = {
     getPublicListings,
+    getFeaturedListings,
     getAdminListings,
     getMyListings,
     createListing,

@@ -239,6 +239,18 @@ const getPublicListings = async (
   return runPaginatedAggregation(filter, sort, query.page, query.limit);
 };
 
+const getFeaturedListings = async (): Promise<PublicListing[]> => {
+  const pipeline: PipelineStage[] = [
+    { $match: { isFeatured: true, status: 'approved' } },
+    ...JOIN_STAGES,
+    { $sort: { createdAt: -1 } },
+  ];
+
+  const listings = await Listing.aggregate<AggregatedListing>(pipeline);
+
+  return listings.map(toPublicListing);
+};
+
 const getAdminListings = async (
   query: ListingAdminQuery,
 ): Promise<PublicListingsResult> => {
@@ -612,6 +624,7 @@ const toggleListingFeature = async (
 
 export const listingService = {
   getPublicListings,
+  getFeaturedListings,
   getAdminListings,
   getMyListings,
   createListing,

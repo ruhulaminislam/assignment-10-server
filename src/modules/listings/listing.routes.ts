@@ -3,6 +3,7 @@ import { authenticate } from '../../middlewares/authenticate.js';
 import { authorize } from '../../middlewares/authorize.js';
 import {
   createListing,
+  getFeaturedListings,
   getMyListings,
   getPublicListings,
   getAdminListings,
@@ -17,6 +18,7 @@ const router = Router();
 
 // Public routes — no authentication or role middleware.
 router.get('/', getPublicListings);
+router.get('/featured', getFeaturedListings);
 
 // Seller-only route — requires role "seller" with sellerStatus "approved".
 // Static route must be registered before the dynamic "/:id" route.

@@ -69,6 +69,14 @@ export const getPublicListings = catchAsync(async (req, res) => {
         data: result,
     });
 });
+export const getFeaturedListings = catchAsync(async (_req, res) => {
+    const listings = await listingService.getFeaturedListings();
+    res.status(200).json({
+        success: true,
+        message: 'Featured listings retrieved successfully',
+        data: listings,
+    });
+});
 export const getMyListings = catchAsync(async (req, res) => {
     if (!req.user) {
         throw new AppError(401, 'Not authenticated');
