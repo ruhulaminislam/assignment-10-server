@@ -8,6 +8,37 @@ import { Order } from './order.model.js';
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 50;
+const ORDER_LIVE_LISTING_FIELDS = 'title price images description categoryId condition location status';
+function toOrderListingResponse(listingId, productSnapshot, liveListing) {
+    if (!productSnapshot && !liveListing) {
+        return null;
+    }
+    return {
+        _id: listingId,
+        title: productSnapshot?.title ?? liveListing?.title,
+        price: productSnapshot?.price ?? liveListing?.price,
+        images: productSnapshot?.images ?? liveListing?.images,
+        status: liveListing?.status ?? productSnapshot?.status,
+        description: productSnapshot?.description ?? liveListing?.description,
+        categoryId: productSnapshot?.categoryId ?? liveListing?.categoryId,
+        condition: productSnapshot?.condition ?? liveListing?.condition,
+        location: productSnapshot?.location ?? liveListing?.location,
+    };
+}
+async function hydrateOrderListings(orders) {
+    if (orders.length === 0) {
+        return [];
+    }
+    const listingIds = orders.map((order) => order.listingId);
+    const listings = await Listing.find({ _id: { $in: listingIds } })
+        .select(ORDER_LIVE_LISTING_FIELDS)
+        .lean();
+    const listingsById = new Map(listings.map((listing) => [listing._id.toString(), listing]));
+    return orders.map((order) => ({
+        ...order,
+        listingId: toOrderListingResponse(order.listingId, order.productSnapshot, listingsById.get(order.listingId.toString())),
+    }));
+}
 function parsePagination(query) {
     const page = typeof query.page === 'number' && Number.isFinite(query.page) && query.page > 0
         ? Math.floor(query.page)
@@ -54,6 +85,16 @@ async function createOrder(buyerId, payload) {
             line1: payload.shippingAddress.line1.trim(),
             city: payload.shippingAddress.city.trim(),
             country: payload.shippingAddress.country.trim(),
+        },
+        productSnapshot: {
+            title: listing.title,
+            images: [...listing.images],
+            description: listing.description,
+            price: listing.price,
+            categoryId: listing.categoryId,
+            condition: listing.condition,
+            location: listing.location,
+            status: listing.status,
         },
     });
     await notificationService.safeCreateNotification({
@@ -132,12 +173,12 @@ async function getAllOrders(query) {
             .limit(limit)
             .populate('buyerId', 'name email')
             .populate('sellerId', 'name email')
-            .populate('listingId', 'title price images status')
             .lean(),
         Order.countDocuments(filter),
     ]);
+    const hydratedOrders = await hydrateOrderListings(orders);
     return {
-        orders,
+        orders: hydratedOrders,
         total,
         page,
         totalPages: Math.ceil(total / limit),
@@ -164,12 +205,12 @@ async function getMyOrders(buyerId, query) {
             .limit(limit)
             .populate('buyerId', 'name email')
             .populate('sellerId', 'name email')
-            .populate('listingId', 'title price images status')
             .lean(),
         Order.countDocuments(filter),
     ]);
+    const hydratedOrders = await hydrateOrderListings(orders);
     return {
-        orders,
+        orders: hydratedOrders,
         total,
         page,
         totalPages: Math.ceil(total / limit),
@@ -192,12 +233,12 @@ async function querySellerOrders(sellerId, query) {
             .skip(skip)
             .limit(limit)
             .populate('buyerId', 'name email')
-            .populate('listingId', 'title price images status')
             .lean(),
         Order.countDocuments(filter),
     ]);
+    const hydratedOrders = await hydrateOrderListings(orders);
     return {
-        orders,
+        orders: hydratedOrders,
         total,
         page,
         totalPages: Math.ceil(total / limit),
@@ -228,7 +269,6 @@ async function getOrderById(orderId, user) {
     const order = await Order.findById(orderId)
         .populate('buyerId', 'name email')
         .populate('sellerId', 'name email')
-        .populate('listingId', 'title price images status condition location')
         .lean();
     if (!order) {
         throw new AppError(404, 'Order not found');
@@ -245,7 +285,10 @@ async function getOrderById(orderId, user) {
     if (!isAuthorized) {
         throw new AppError(403, 'Not authorized to view this order');
     }
-    return order;
+    const [hydratedOrder] = await hydrateOrderListings([
+        order,
+    ]);
+    return hydratedOrder;
 }
 async function updateOrderStatus(orderId, user, nextStatus) {
     if (!mongoose.Types.ObjectId.isValid(orderId)) {

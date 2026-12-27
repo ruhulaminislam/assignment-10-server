@@ -1,4 +1,8 @@
 import type { Types } from 'mongoose';
+import type {
+  ListingCondition,
+  ListingStatus,
+} from '../listings/listing.interface.js';
 
 export const ORDER_STATUSES = [
   'pending',
@@ -26,6 +30,17 @@ export interface IOrderShippingAddress {
   country: string;
 }
 
+export interface IOrderProductSnapshot {
+  title: string;
+  images: string[];
+  description: string;
+  price: number;
+  categoryId: Types.ObjectId;
+  condition: ListingCondition;
+  location: string;
+  status?: ListingStatus;
+}
+
 export interface IOrder {
   _id: Types.ObjectId;
   buyerId: Types.ObjectId;
@@ -35,6 +50,7 @@ export interface IOrder {
   status: OrderStatus;
   paymentStatus: OrderPaymentStatus;
   shippingAddress: IOrderShippingAddress;
+  productSnapshot?: IOrderProductSnapshot;
   createdAt: Date;
   updatedAt: Date;
 }
